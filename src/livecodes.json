@@ -1,0 +1,34 @@
+{
+  "title": "Untitled Project",
+  "description": "",
+  "head": "<meta charset=\"UTF-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />",
+  "htmlAttrs": "lang=\"en\" class=\"\"",
+  "tags": [],
+  "activeEditor": "style",
+  "markup": {
+    "language": "html",
+    "content": ""
+  },
+  "style": {
+    "language": "css",
+    "content": ""
+  },
+  "script": {
+    "language": "react",
+    "content": "import React, { useState } from \"react\";\n\nfunction parseVttToText(raw) {\n  if (typeof raw !== \"string\" || !raw) return \"\";\n\n  const normalized = raw.replace(/\\r\\n|\\r/g, \"\\n\");\n  const lines = normalized.split(\"\\n\");\n\n  const timestampRegex = /^\\d{1,2}:\\d{2}:\\d{2}[\\.,]\\d{3}\\s*-->\\s*\\d{1,2}:\\d{2}:\\d{2}[\\.,]\\d{3}/;\n  const cueNumberRegex = /^\\d+$/;\n\n  const textLines = [];\n\n  let inHeader = true;\n  let inNote = false;\n\n  for (let i = 0; i < lines.length; i++) {\n    const rawLine = lines[i];\n    const line = rawLine.trim();\n\n    if (inHeader) {\n      if (line === \"\") inHeader = false;\n      continue;\n    }\n\n    if (/^NOTE/i.test(line)) {\n      inNote = true;\n      continue;\n    }\n\n    if (inNote) {\n      if (line === \"\") inNote = false;\n      continue;\n    }\n\n    if (!line) continue;\n    if (timestampRegex.test(line)) continue;\n    if (cueNumberRegex.test(line)) continue;\n\n    const nextLine = i + 1 < lines.length ? lines[i + 1].trim() : \"\";\n    if (nextLine && timestampRegex.test(nextLine)) continue;\n\n    textLines.push(line);\n  }\n\n  return textLines.join(\"\\n\");\n}\n\nexport default function VttToTxtTool() {\n  const [transcript, setTranscript] = useState(\"\");\n  const [fileName, setFileName] = useState(\"\");\n  const [error, setError] = useState(\"\");\n\n  const handleFileChange = (event) => {\n    const file = event.target.files && event.target.files[0];\n    setError(\"\");\n\n    if (!file) {\n      setTranscript(\"\");\n      setFileName(\"\");\n      return;\n    }\n\n    if (!/\\.vtt$/i.test(file.name)) {\n      setError(\"Please select a .vtt file.\");\n      setTranscript(\"\");\n      setFileName(\"\");\n      event.target.value = \"\";\n      return;\n    }\n\n    setFileName(file.name);\n\n    const reader = new FileReader();\n    reader.onload = (e) => {\n      const raw = typeof e.target?.result === \"string\" ? e.target.result : \"\";\n      const txt = parseVttToText(raw);\n      setTranscript(txt);\n      if (!txt) setError(\"No transcript text detected in this VTT file.\");\n    };\n    reader.onerror = () => {\n      setError(\"There was a problem reading that file.\");\n    };\n\n    reader.readAsText(file);\n  };\n\n  const handleDownloadTxt = () => {\n    if (!transcript) {\n      setError(\"Nothing to download yet – upload a VTT file first.\");\n      return;\n    }\n\n    const blob = new Blob([transcript], { type: \"text/plain;charset=utf-8\" });\n    const url = URL.createObjectURL(blob);\n    const a = document.createElement(\"a\");\n    a.href = url;\n    a.download = (fileName.replace(/\\.vtt$/i, \"\") || \"transcript\") + \".txt\";\n    document.body.appendChild(a);\n    a.click();\n    a.remove();\n    URL.revokeObjectURL(url);\n  };\n\n  return (\n    <div className=\"min-h-screen bg-slate-950 flex items-center justify-center p-4\">\n      <div className=\"w-full max-w-3xl bg-slate-900 border border-slate-800 rounded-2xl shadow-xl p-6 space-y-4\">\n        <header className=\"space-y-1\">\n          <h1 className=\"text-2xl font-semibold text-slate-50\">VTT ➜ TXT Transcript Converter</h1>\n          <p className=\"text-sm text-slate-400\">\n            Upload a <code className=\"bg-slate-800 px-1.5 py-0.5 rounded text-xs\">.vtt</code> subtitle file and get a\n            clean transcript with all timestamps removed.\n          </p>\n        </header>\n\n        <div className=\"space-y-3\">\n          <label className=\"block text-sm font-medium text-slate-200\">VTT file</label>\n          <label className=\"flex items-center justify-between gap-3 px-4 py-3 bg-slate-800/60 border border-slate-700 rounded-xl cursor-pointer hover:bg-slate-800 transition\">\n            <div className=\"flex flex-col\">\n              <span className=\"text-sm text-slate-100\">{fileName || \"Choose a .vtt file\"}</span>\n              <span className=\"text-xs text-slate-500\">Click to browse your computer</span>\n            </div>\n            <span className=\"inline-flex items-center px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-600 text-slate-100\">Browse</span>\n            <input type=\"file\" accept=\".vtt\" className=\"hidden\" onChange={handleFileChange} />\n          </label>\n          {error && <p className=\"text-xs text-red-400 mt-1\">{error}</p>}\n        </div>\n\n        <div className=\"space-y-2\">\n          <div className=\"flex items-center justify-between\">\n            <label className=\"text-sm font-medium text-slate-200\">Transcript (TXT)</label>\n            <button\n              type=\"button\"\n              onClick={handleDownloadTxt}\n              className=\"text-xs px-3 py-1.5 rounded-lg border border-emerald-500/70 text-emerald-100 hover:bg-emerald-500/10 disabled:opacity-40 disabled:cursor-not-allowed\"\n              disabled={!transcript}\n            >\n              Download .txt\n            </button>\n          </div>\n          <textarea\n            className=\"w-full h-64 bg-slate-950/60 border border-slate-800 rounded-xl p-3 text-sm text-slate-100 font-mono resize-y focus:outline-none focus:ring-1 focus:ring-emerald-500/60\"\n            value={transcript}\n            onChange={(e) => setTranscript(e.target.value)}\n            placeholder=\"Your transcript will appear here once you upload a VTT file.\"\n          />\n          <p className=\"text-[11px] text-slate-500\">\n            You can edit the text above before downloading. Timestamps, cue numbers, and the WEBVTT header are removed\n            automatically.\n          </p>\n        </div>\n      </div>\n    </div>\n  );\n}\n"
+  },
+  "stylesheets": [],
+  "scripts": [],
+  "cssPreset": "",
+  "processors": [
+    "tailwindcss"
+  ],
+  "customSettings": {},
+  "imports": {},
+  "types": {},
+  "tests": {
+    "language": "typescript",
+    "content": ""
+  },
+  "version": "47"
+}
